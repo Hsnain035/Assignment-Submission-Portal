@@ -15,7 +15,7 @@ pipeline {
         IMAGE_TAG = "${BUILD_NUMBER}"
         COMPOSE_PROJECT = 'devopslabmid'
         PUSH_IMAGE = 'true'
-        DOCKERHUB_REPO = 'hsnain035/assignment-submission-portal'
+        DOCKERHUB_REPO = 'hasnain035/assignment-submission-portal'
     }
 
     stages {
