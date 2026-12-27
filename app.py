@@ -1,7 +1,8 @@
 """Assignment Submission Portal
 
 A small Flask application that lets students submit assignment links and
-shows every saved submission. Data is stored in a local SQLite database.
+shows every saved submission. Data is stored in a SQLite database inside
+DATA_DIR so it survives container restarts and upgrades.
 """
 
 import os
@@ -11,7 +12,8 @@ from urllib.parse import urlparse
 from flask import Flask, flash, g, redirect, render_template, request, url_for
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-DEFAULT_DATABASE = os.path.join(BASE_DIR, "submissions.db")
+DEFAULT_DATA_DIR = BASE_DIR
+DEFAULT_DATABASE = os.path.join(DEFAULT_DATA_DIR, "submissions.db")
 
 # Field limits keep the database tidy and match the HTML maxlength attributes.
 LIMITS = {"name": 100, "reg_number": 30, "title": 150, "url": 500}
@@ -19,9 +21,33 @@ LIMITS = {"name": 100, "reg_number": 30, "title": 150, "url": 500}
 app = Flask(__name__)
 # Needed for flash messages. Set SECRET_KEY in the environment for production.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me")
-# Path (or SQLite URI, e.g. "file:name?mode=memory&cache=shared") of the database.
-# Tests override this so they never touch the real submissions.db.
-app.config["DATABASE"] = DEFAULT_DATABASE
+
+
+def resolve_database_target() -> tuple[str, bool]:
+    """Return (database_target, use_uri) from DATABASE or DATA_DIR."""
+    override = os.environ.get("DATABASE")
+    if override:
+        if override.startswith("file:"):
+            return override, True
+        parent = os.path.dirname(os.path.abspath(override))
+        os.makedirs(parent, exist_ok=True)
+        return override, False
+
+    data_dir = os.environ.get("DATA_DIR", DEFAULT_DATA_DIR)
+    os.makedirs(data_dir, exist_ok=True)
+    return os.path.join(data_dir, "submissions.db"), False
+
+
+def _db_connect_kwargs(target: str) -> dict:
+    if target.startswith("file:"):
+        return {"uri": True}
+    return {}
+
+
+# Tests override app.config["DATABASE"] (e.g. a shared-cache memory URI)
+# so they never touch the real DATA_DIR or submissions.db.
+_initial_db, _ = resolve_database_target()
+app.config["DATABASE"] = _initial_db
 
 
 # --------------------------------------------------------------------------
@@ -30,7 +56,8 @@ app.config["DATABASE"] = DEFAULT_DATABASE
 def get_db():
     """Return a per-request SQLite connection."""
     if "db" not in g:
-        g.db = sqlite3.connect(app.config["DATABASE"], uri=True)
+        target = app.config["DATABASE"]
+        g.db = sqlite3.connect(target, **_db_connect_kwargs(target))
         g.db.row_factory = sqlite3.Row
     return g.db
 
@@ -44,7 +71,12 @@ def close_db(_exc=None):
 
 def init_db():
     """Create the submissions table if it does not already exist."""
-    with sqlite3.connect(app.config["DATABASE"], uri=True) as conn:
+    target = app.config["DATABASE"]
+    if not target.startswith("file:") and target != ":memory:":
+        parent = os.path.dirname(os.path.abspath(target))
+        os.makedirs(parent, exist_ok=True)
+
+    with sqlite3.connect(target, **_db_connect_kwargs(target)) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS submissions (
@@ -115,6 +147,11 @@ def index():
     )
 
 
+@app.route("/health", methods=["GET"])
+def health():
+    return {"status": "ok"}, 200
+
+
 @app.route("/submit", methods=["POST"])
 def submit():
     data, errors = validate_submission(request.form)
@@ -122,7 +159,6 @@ def submit():
     if errors:
         for message in errors:
             flash(message, "danger")
-        # Re-render with what the student typed so nothing has to be retyped.
         return (
             render_template(
                 "index.html",
@@ -148,4 +184,7 @@ def submit():
 init_db()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    host = "0.0.0.0"
+    port = int(os.environ.get("PORT", "5000"))
+    debug = os.environ.get("FLASK_DEBUG", "0") == "1"
+    app.run(host=host, port=port, debug=debug)

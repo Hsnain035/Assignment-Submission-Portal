@@ -1,7 +1,7 @@
 """Automated tests for the Assignment Submission Portal.
 
 Tests run against an in-memory SQLite database, so the real
-submissions.db is never read or modified.
+submissions.db and DATA_DIR are never read or modified.
 """
 
 import sqlite3
@@ -20,15 +20,13 @@ VALID = {
 
 
 @pytest.fixture
-def client():
-    """Flask test client wired to a private in-memory SQLite database.
+def client(monkeypatch, tmp_path):
+    """Flask test client wired to a private in-memory SQLite database."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "unused_data_dir"))
+    monkeypatch.delenv("DATABASE", raising=False)
 
-    Plain ":memory:" gives every new connection its own empty database, and the
-    app opens one connection per request. A named shared-cache in-memory
-    database lets all connections see the same data. The `keeper` connection
-    keeps it alive for the duration of the test and is also used for assertions.
-    """
     uri = f"file:test_{uuid.uuid4().hex}?mode=memory&cache=shared"
+    previous_db = portal.app.config["DATABASE"]
     portal.app.config.update(TESTING=True, DATABASE=uri)
 
     keeper = sqlite3.connect(uri, uri=True)
@@ -40,7 +38,7 @@ def client():
         yield test_client
 
     keeper.close()
-    portal.app.config["DATABASE"] = portal.DEFAULT_DATABASE
+    portal.app.config["DATABASE"] = previous_db
 
 
 def count_rows(client):
@@ -51,11 +49,9 @@ def test_valid_submission_is_saved(client):
     """Test Case 1: complete details and a valid URL are accepted and saved."""
     response = client.post("/submit", data=VALID)
 
-    # Success redirects back to the main page.
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/")
 
-    # The record is stored in the database...
     assert count_rows(client) == 1
     row = client.db.execute("SELECT * FROM submissions").fetchone()
     assert row["name"] == VALID["name"]
@@ -63,7 +59,6 @@ def test_valid_submission_is_saved(client):
     assert row["title"] == VALID["title"]
     assert row["url"] == VALID["url"]
 
-    # ...and shown on the page with a success message and a clickable link.
     page = client.get("/")
     assert b"Assignment submitted successfully." in page.data
     assert VALID["name"].encode() in page.data
