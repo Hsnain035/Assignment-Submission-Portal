@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -40,15 +41,12 @@ pipeline {
             steps {
                 sh '''
                     COMMIT_SHORT=$(git rev-parse --short HEAD)
-                    CID="portal-test-docker-${BUILD_NUMBER}"
-                    docker run --name "${CID}" \
+                    docker run --rm \
+                      --name portal-test-docker-${BUILD_NUMBER} \
                       -e DATA_DIR=/tmp/test_data \
+                      -v "${WORKSPACE}:/reports" \
                       ${IMAGE_NAME}:${COMMIT_SHORT} \
-                      pytest -v --junitxml=/tmp/junit-docker.xml test_app.py
-                    RC=$?
-                    docker cp "${CID}:/tmp/junit-docker.xml" "${WORKSPACE}/junit-docker.xml" 2>/dev/null || true
-                    docker rm -f "${CID}" 2>/dev/null || true
-                    exit ${RC}
+                      pytest -v --junitxml=/reports/junit-docker.xml test_app.py
                 '''
             }
         }
@@ -57,7 +55,8 @@ pipeline {
             steps {
                 sh '''
                     docker compose -p ${COMPOSE_PROJECT} run --rm \
-                      test pytest -v --junitxml=/tmp/junit-compose.xml test_app.py
+                      -v "${WORKSPACE}:/reports" \
+                      test pytest -v --junitxml=/reports/junit-compose.xml test_app.py
                 '''
             }
         }
