@@ -1,5 +1,5 @@
 pipeline {
-    agent any
+    agent { label 'fa23-bse-035-linux' }
 
     options {
         timestamps()
