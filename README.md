@@ -366,3 +366,33 @@ See `DEMO.md` for the full demonstration and submission checklist.
 | Page looks unstyled | Bootstrap loads from a CDN. Check your internet connection. |
 | Flash messages do not appear | Cookies may be blocked in your browser. Allow cookies for `127.0.0.1`. |
 | Submission rejected as an invalid URL | The link must begin with `http://` or `https://` and contain no spaces. |
+
+## Docker
+
+```bash
+docker build -t assignment-portal .
+docker run -d --name portal -p 5000:5000 -v portal_data:/data assignment-portal
+docker run --rm assignment-portal pytest -v test_app.py
+
+# Persistence check: save a submission, then recreate the container
+docker rm -f portal
+docker run -d --name portal -p 5000:5000 -v portal_data:/data assignment-portal
+```
+
+## Docker Compose
+
+```bash
+docker compose up -d --build
+docker compose run --rm test
+docker compose down      # keeps the volume, so submissions survive
+docker compose up -d
+```
+
+`docker compose down -v` also deletes the named volume, so all submissions are lost.
+
+## Jenkins
+
+Create a Pipeline job using "Pipeline script from SCM" (branch `main`, script path
+`Jenkinsfile`) and enable "GitHub hook trigger for GITScm polling". Add a GitHub
+webhook to `<tunnel-url>/github-webhook/`. For the image push, add a
+username/password credential with ID `dockerhub-creds`.

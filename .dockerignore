@@ -1,4 +1,3 @@
-﻿@'
 .git
 .github
 __pycache__/
@@ -8,9 +7,9 @@ __pycache__/
 venv/
 .venv/
 .pytest_cache/
-junit.xml
+junit*.xml
 test-report.json
 report-history/
 demo/
 *.md
-'@
+*.pdf

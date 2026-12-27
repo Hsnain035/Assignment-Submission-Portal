@@ -4,7 +4,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: assignment-portal:compose
+    image: assignment-portal:${IMAGE_TAG:-compose}
     ports:
       - "5000:5000"
     environment:
@@ -25,7 +25,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: assignment-portal:compose
+    image: assignment-portal:${IMAGE_TAG:-compose}
     environment:
       DATA_DIR: /tmp/test_data
       PORT: "5000"
