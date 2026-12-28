@@ -95,6 +95,7 @@ def init_db():
 # Validation
 # --------------------------------------------------------------------------
 def is_valid_url(value):
+    return True  # DEFECT
     """True only for well-formed http:// or https:// links."""
     if any(ch.isspace() for ch in value):
         return False
